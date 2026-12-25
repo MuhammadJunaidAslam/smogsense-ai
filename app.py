@@ -403,6 +403,71 @@ table.areas tr:hover td{background:rgba(255,255,255,.05);}
 div[data-testid="stExpander"]{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);border-radius:16px;}
 div[data-testid="stCheckbox"] label{color:#dbe2f2;font-weight:600;}
 @media(max-width:700px){.hero{padding:28px 22px}.faqi{font-size:3.4rem}}
+
+/* ===== Premium layer: motion, depth, shine ===== */
+html{scroll-behavior:smooth;}
+::selection{background:#f0abfc;color:#10131f;}
+::-webkit-scrollbar{width:11px;height:11px;}
+::-webkit-scrollbar-track{background:#0b1120;}
+::-webkit-scrollbar-thumb{background:linear-gradient(#8f3f97,#ff7e00);border-radius:8px;border:2px solid #0b1120;}
+@keyframes floaty{0%{transform:translateY(0) translateX(0);opacity:0}
+ 12%{opacity:.85}88%{opacity:.7}100%{transform:translateY(-340px) translateX(38px);opacity:0}}
+@keyframes ringSpin{to{transform:rotate(360deg)}}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 0 rgba(240,171,252,.0),0 24px 60px rgba(0,0,0,.45)}
+ 50%{box-shadow:0 0 64px 6px rgba(143,63,151,.35),0 24px 60px rgba(0,0,0,.45)}}
+@keyframes shine{0%{left:-80%}100%{left:130%}}
+@keyframes tickerMove{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+@keyframes markerIn{from{left:0}to{left:var(--pos)}}
+@keyframes barGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes popIn{0%{opacity:0;transform:scale(.86) translateY(16px)}100%{opacity:1;transform:none}}
+.hero{animation:fadeUp .8s ease both,breathe 6s ease-in-out 1s infinite;border-radius:30px;}
+.hero-grid{position:relative;z-index:1;display:flex;gap:34px;align-items:center;flex-wrap:wrap;}
+.hero-main{flex:1 1 520px;min-width:280px;}
+.particles{position:absolute;inset:0;overflow:hidden;pointer-events:none;}
+.particles i{position:absolute;bottom:-12px;border-radius:50%;background:radial-gradient(circle,#fff,rgba(255,255,255,0) 70%);
+ animation:floaty linear infinite;}
+.aqi-ring{position:relative;width:218px;height:218px;flex:0 0 auto;margin:0 auto;animation:popIn 1s cubic-bezier(.2,.9,.25,1.2) both .25s;}
+.aqi-ring .ring{position:absolute;inset:0;border-radius:50%;
+ background:conic-gradient(from 210deg,#00e400 0 10%,#ffff00 10% 20%,#ff7e00 20% 30%,#ff0000 30% 40%,#8f3f97 40% 60%,#7e0023 60% 78%,rgba(255,255,255,.10) 78% 100%);
+ -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 17px),#000 calc(100% - 16px));
+ mask:radial-gradient(farthest-side,transparent calc(100% - 17px),#000 calc(100% - 16px));}
+.aqi-ring .halo{position:absolute;inset:-16px;border-radius:50%;border:1px dashed rgba(255,255,255,.22);animation:ringSpin 26s linear infinite;}
+.aqi-ring .core{position:absolute;inset:24px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:rgba(7,11,24,.62);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);text-align:center;}
+.aqi-ring .num{font-family:'Space Grotesk',sans-serif;font-size:4.1rem;font-weight:700;line-height:1;color:#fff;}
+.aqi-ring .lab{color:#9aa6bf;font-size:.72rem;font-weight:800;letter-spacing:.2em;margin-top:5px;}
+.aqi-ring .cat{margin-top:8px;background:var(--c);color:#10131f;font-weight:800;font-size:.78rem;padding:4px 12px;border-radius:999px;}
+.ticker{margin-top:16px;overflow:hidden;border-radius:999px;border:1px solid rgba(255,255,255,.13);
+ background:rgba(7,11,24,.5);backdrop-filter:blur(10px);animation:fadeUp .8s ease both .15s;
+ -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+ mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);}
+.ticker-track{display:flex;gap:44px;width:max-content;padding:10px 22px;white-space:nowrap;animation:tickerMove 38s linear infinite;}
+.ticker:hover .ticker-track{animation-play-state:paused;}
+.ticker span{color:#c6cde0;font-size:.88rem;font-weight:600;}
+.ticker b{color:#fff;}
+.ticker .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:baseline;}
+.section h2{position:relative;display:inline-block;padding-bottom:9px;}
+.section h2::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:64%;border-radius:4px;
+ background:linear-gradient(90deg,#ff7e00,#f0abfc,#38bdf8);transform-origin:left;animation:barGrow 1.1s cubic-bezier(.2,.8,.2,1) both;}
+.fcard{transform-style:preserve-3d;}
+.fcard:hover{transform:translateY(-9px) rotateX(2.5deg) rotateY(-2deg) scale(1.015);}
+.fcard .shine{position:absolute;top:0;bottom:0;width:55%;left:-80%;transform:skewX(-18deg);
+ background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);pointer-events:none;}
+.fcard:hover .shine{animation:shine .9s ease;}
+.glass,.mini,.hourcard,.chip{transition:transform .35s ease,box-shadow .35s ease,border-color .35s ease;}
+.chip:hover{transform:translateY(-3px);border-color:rgba(240,171,252,.55);}
+.mini:hover,.hourcard:hover{box-shadow:0 20px 42px rgba(0,0,0,.45);}
+.marker{animation:markerIn 1.6s cubic-bezier(.2,.8,.2,1) both .3s;}
+.nav{position:sticky;top:8px;z-index:50;padding:9px;border-radius:999px;background:rgba(10,15,30,.72);
+ border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(14px);box-shadow:0 14px 36px rgba(0,0,0,.4);}
+.nav a{border:none;background:transparent;}
+.nav a:hover{background:linear-gradient(90deg,rgba(255,126,0,.35),rgba(240,171,252,.35));color:#fff;}
+table.areas td{transition:background .2s ease;}
+.pill{box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.3);}
+div[data-testid="stExpander"]{transition:border-color .3s ease,background .3s ease;}
+div[data-testid="stExpander"]:hover{border-color:rgba(240,171,252,.45);}
+@media(max-width:760px){.aqi-ring{width:178px;height:178px}.aqi-ring .num{font-size:3.2rem}.nav{border-radius:22px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 """
 
@@ -440,8 +505,9 @@ def forecast_card(column, label, day, pm, sensitive, delay):
     aqi, name, colour, advice = advice_for(pm, sensitive)
     column.markdown(
         f"<div class='fcard' style='--c:{colour};animation-delay:{delay}s'>"
+        "<div class='shine'></div>"
         f"<div class='fday'>{label} &middot; {day:%d %B %Y}</div>"
-        f"<div class='faqii faqi'>{aqi}</div>"
+        f"<div class='faqi'>{aqi}</div>"
         f"<div style='color:#9aa6bf;font-size:.8rem;font-weight:700;letter-spacing:.14em'>US AQI</div>"
         f"<span class='fcat'>{escape(name)}</span>"
         f"<div class='fpm'>PM2.5 daily mean <b>{pm:.0f} &micro;g/m&sup3;</b></div>"
@@ -467,26 +533,50 @@ aqi_now = round(now["us_aqi"])
 _, name, colour, advice = next(
     (None, lvl[2], lvl[3], lvl[4]) for lvl in LEVELS if aqi_now <= lvl[1] or lvl[1] == 500)
 
+try:
+    extra = extras() if is_live else {}
+except Exception:
+    extra = {}
+
 # --- Hero -------------------------------------------------------------------
 status = "Live ground-station data" if is_live else "Offline demo mode"
+particles = "".join(
+    f"<i style='left:{(i * 37) % 100}%;width:{4 + i % 5}px;height:{4 + i % 5}px;"
+    f"animation-duration:{9 + i % 7}s;animation-delay:-{i * 1.3:.1f}s'></i>"
+    for i in range(26))
 st.markdown(
     "<div class='hero'>"
+    f"<div class='particles'>{particles}</div>"
+    "<div class='hero-grid'><div class='hero-main'>"
     f"<span class='eyebrow'><span class='live-dot'></span>{status} &middot; Lahore, Pakistan</span>"
     "<h1>SmogSense AI</h1>"
     "<p>Intelligent air-pollution forecasting and health advisory for Lahore. "
     "Real ground-station PM2.5 from the PAQI / Hawanama network, fused with "
     "CAMS modelled air and weather, forecast 1–3 days ahead by machine learning.</p>"
     "<div class='chips'>"
-    f"<span class='chip'>Current AQI <b>{aqi_now}</b> &middot; {escape(name)}</span>"
     f"<span class='chip'>PM2.5 <b>{now['pm2_5']:.0f} &micro;g/m&sup3;</b></span>"
     "<span class='chip'>Model <b>Linear Regression fusion</b></span>"
     "<span class='chip'>2026 test R&sup2; <b>0.840</b></span>"
+    "<span class='chip'>Coverage <b>Lahore only</b></span>"
+    "</div></div>"
+    f"<div class='aqi-ring' style='--c:{colour}'><div class='halo'></div>"
+    "<div class='ring'></div><div class='core'>"
+    f"<div class='num'>{aqi_now}</div><div class='lab'>US AQI NOW</div>"
+    f"<div class='cat'>{escape(name)}</div></div></div>"
     "</div></div>", unsafe_allow_html=True)
 
-try:
-    extra = extras() if is_live else {}
-except Exception:
-    extra = {}
+# --- Live area ticker ---------------------------------------------------------
+_ticker_sdf = extra.get("stations")
+if _ticker_sdf is not None and len(_ticker_sdf):
+    _items = []
+    for _, _r in _ticker_sdf.head(14).iterrows():
+        _, _, _c, _ = advice_for(_r["PM2.5"], False)
+        _items.append(f"<span><i class='dot' style='background:{_c}'></i>"
+                      f"{escape(str(_r['Area']))} <b>AQI {_r['AQI']:.0f}</b></span>")
+    _track = "".join(_items)
+    st.markdown(f"<div class='ticker'><div class='ticker-track'>{_track}{_track}</div></div>",
+                unsafe_allow_html=True)
+
 st.markdown(
     "<div class='nav'>"
     "<a href='#now'>Right now</a><a href='#areas'>Lahore by area</a>"
@@ -539,7 +629,7 @@ right.markdown(
     f"<p style='color:#c6cde0;line-height:1.65;margin:12px 0 4px'>That is about "
     f"<b style='color:#fff'>{who:.0f}&times;</b> the WHO 24-hour guideline of "
     "15 &micro;g/m&sup3;. The marker shows where Lahore sits on the US AQI scale:</p>"
-    f"<div class='scale'><div class='marker' style='left:{marker_pct:.1f}%'></div></div>"
+    f"<div class='scale'><div class='marker' style='--pos:{marker_pct:.1f}%;left:{marker_pct:.1f}%'></div></div>"
     "<div class='scale-labels'><span>0 Good</span><span>100</span><span>200</span>"
     "<span>300</span><span>500 Hazardous</span></div></div>",
     unsafe_allow_html=True)
