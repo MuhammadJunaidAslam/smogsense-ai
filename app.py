@@ -225,6 +225,73 @@ def live():
     return current, recent, outlook, warnings
 
 
+
+@st.cache_data(ttl=1800)
+def extras():
+    """Lahore-only versatility layer (inspired by Punjab EPA's Lahore page):
+    area-by-area stations + map coordinates, 7-day hourly ground trend,
+    CAMS multi-pollutant snapshot and next-24h hourly outlook. Each part
+    fails independently so the core dashboard never breaks."""
+    out = {}
+    try:
+        stations = requests.get(f"{HAWANAMA}/cities/lahore/current",
+                                timeout=30).json()["stations"]
+        sdf = pd.DataFrame([x for x in stations
+                            if x.get("pm25_concentration") is not None])
+        sdf = sdf.rename(columns={"station_name": "Area",
+                                  "pm25_concentration": "PM2.5",
+                                  "aqi": "AQI"}).sort_values(
+                                      "AQI", ascending=False)
+        try:
+            locs = requests.get(f"{HAWANAMA}/openaq/locations",
+                                timeout=30).json()["results"]
+            ldf = pd.DataFrame([x for x in locs if x["city"] == "Lahore"])
+            ldf["key"] = ldf["location"].str.strip().str.lower()
+            sdf["key"] = sdf["Area"].str.strip().str.lower()
+            sdf = sdf.merge(ldf[["key", "lat", "lon"]], on="key", how="left")
+        except Exception:
+            sdf["lat"] = np.nan
+            sdf["lon"] = np.nan
+        out["stations"] = sdf
+    except Exception:
+        out["stations"] = None
+    try:
+        hist = requests.get(
+            f"{HAWANAMA}/cities/lahore/historical-from-stations",
+            params={"hours": 168, "resolution": "hourly"},
+            timeout=30).json()["hourly"]
+        hdf = pd.DataFrame(hist)
+        hdf["time"] = (pd.to_datetime(hdf["timestamp"])
+                       .dt.tz_convert(TZ).dt.tz_localize(None))
+        out["hourly_ground"] = hdf.sort_values("time")
+    except Exception:
+        out["hourly_ground"] = None
+    try:
+        air = _get("https://air-quality-api.open-meteo.com/v1/air-quality",
+                   ["pm2_5", "us_aqi"],
+                   current=("pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,"
+                            "sulphur_dioxide,ozone,us_aqi"),
+                   forecast_days=2, past_days=0)
+        out["pollutants"] = air["current"]
+        odf = pd.DataFrame(air["hourly"])
+        odf["time"] = pd.to_datetime(odf["time"])
+        try:
+            met = _get("https://api.open-meteo.com/v1/forecast",
+                       ["temperature_2m", "wind_speed_10m"],
+                       forecast_days=2, past_days=0)
+            mdf = pd.DataFrame(met["hourly"])
+            mdf["time"] = pd.to_datetime(mdf["time"])
+            odf = odf.merge(mdf, on="time", how="left")
+        except Exception:
+            odf["temperature_2m"] = np.nan
+            odf["wind_speed_10m"] = np.nan
+        out["hourly_outlook"] = odf
+    except Exception:
+        out["pollutants"] = None
+        out["hourly_outlook"] = None
+    return out
+
+
 def offline():
     """Demo fallback if live feeds are unreachable (e.g. no internet in viva)."""
     d = history()
@@ -308,6 +375,31 @@ html, body, [class*="css"] { font-family:'Inter',sans-serif; }
 .footer{margin-top:44px;padding:26px 28px;border-radius:20px;background:rgba(255,255,255,.04);
   border:1px solid rgba(255,255,255,.10);color:#8b96b2;font-size:.86rem;line-height:1.7;}
 .footer b{color:#dbe2f2}
+.nav{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0 4px;animation:fadeUp .8s ease both;}
+.nav a{color:#dbe7ff;text-decoration:none;font-size:.86rem;font-weight:700;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.15);padding:8px 15px;border-radius:999px;transition:all .25s ease;}
+.nav a:hover{background:rgba(240,171,252,.22);transform:translateY(-2px);}
+.tblwrap{max-height:460px;overflow-y:auto;border-radius:18px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.04);animation:fadeUp .8s ease both;}
+table.areas{width:100%;border-collapse:collapse;font-size:.93rem;}
+table.areas th{position:sticky;top:0;background:#141b31;color:#9aa6bf;text-align:left;
+  padding:13px 16px;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;z-index:1;}
+table.areas td{padding:11px 16px;border-top:1px solid rgba(255,255,255,.06);color:#e8ecf6;}
+table.areas tr:hover td{background:rgba(255,255,255,.05);}
+.pill{display:inline-block;min-width:52px;text-align:center;font-weight:800;color:#10131f;
+  padding:4px 11px;border-radius:999px;}
+.mini{border-radius:18px;padding:18px;background:rgba(255,255,255,.055);
+  border:1px solid rgba(255,255,255,.12);text-align:center;animation:fadeUp .8s ease both;
+  transition:transform .3s ease;}
+.mini:hover{transform:translateY(-5px);}
+.mini .v{font-family:'Space Grotesk',sans-serif;font-size:1.65rem;font-weight:700;color:#fff;}
+.mini .l{color:#9aa6bf;font-size:.78rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:3px;}
+.hourcard{border-radius:16px;padding:14px 8px;text-align:center;color:#fff;
+  background:linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.03));
+  border:1px solid rgba(255,255,255,.13);border-top:5px solid var(--c);animation:fadeUp .8s ease both;}
+.hourcard .h{color:#9aa6bf;font-size:.78rem;font-weight:700;}
+.hourcard .a{font-family:'Space Grotesk',sans-serif;font-size:1.7rem;font-weight:700;line-height:1.15;}
+.hourcard .t{color:#aeb9d4;font-size:.78rem;}
 div[data-testid="stExpander"]{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);border-radius:16px;}
 div[data-testid="stCheckbox"] label{color:#dbe2f2;font-weight:600;}
 @media(max-width:700px){.hero{padding:28px 22px}.faqi{font-size:3.4rem}}
@@ -338,8 +430,8 @@ def advice_for(pm, sensitive):
     return aqi, name, colour, advice
 
 
-def section(title, subtitle=""):
-    st.markdown(f"<div class='section'><h2>{title}</h2>"
+def section(title, subtitle="", anchor=""):
+    st.markdown(f"<div class='section' id='{anchor}'><h2>{title}</h2>"
                 + (f"<p>{subtitle}</p>" if subtitle else "") + "</div>",
                 unsafe_allow_html=True)
 
@@ -391,6 +483,17 @@ st.markdown(
     "<span class='chip'>2026 test R&sup2; <b>0.840</b></span>"
     "</div></div>", unsafe_allow_html=True)
 
+try:
+    extra = extras() if is_live else {}
+except Exception:
+    extra = {}
+st.markdown(
+    "<div class='nav'>"
+    "<a href='#now'>Right now</a><a href='#areas'>Lahore by area</a>"
+    "<a href='#forecast'>3-day forecast</a><a href='#hourly'>Next 24 hours</a>"
+    "<a href='#trends'>7-day trend</a><a href='#accuracy'>Accuracy</a>"
+    "<a href='#health'>Health advisory</a><a href='#faq'>FAQ</a></div>",
+    unsafe_allow_html=True)
 sensitive = st.checkbox(
     "Sensitive group (child, older adult, asthma or heart disease)")
 if sensitive and aqi_now > 50:
@@ -403,7 +506,7 @@ for warning in live_warnings:
 
 # --- Right now: gauge + scale + advice --------------------------------------
 section("Right now in Lahore" if is_live else "Last day in the dataset (offline)",
-        escape(now["label"]))
+        escape(now["label"]), anchor="now")
 left, right = st.columns([1.15, 1])
 gauge = go.Figure(go.Indicator(
     mode="gauge+number", value=aqi_now,
@@ -443,10 +546,59 @@ right.markdown(
 st.markdown(f"<div class='advice' style='--c:{colour}'><b>Health advice:</b> "
             f"{escape(advice)}</div>", unsafe_allow_html=True)
 
+
+# --- Lahore by area + map (Punjab-EPA-style versatility, Lahore only) -------
+sdf = extra.get("stations")
+if sdf is not None and len(sdf):
+    worst, best = sdf.iloc[0], sdf.iloc[-1]
+    median_aqi = float(sdf["AQI"].median())
+    section("Lahore by area",
+            f"{len(sdf)} reporting areas, worst first. Median area AQI "
+            f"{median_aqi:.0f}. Worst: {escape(str(worst['Area']))} "
+            f"({worst['AQI']:.0f}) · Cleanest: {escape(str(best['Area']))} "
+            f"({best['AQI']:.0f}). Low-cost sensor readings are unvalidated — "
+            "treat single extreme areas with caution.", anchor="areas")
+    query = st.text_input("Search an area", placeholder="e.g. DHA, Model Town, Shahdara")
+    shown = sdf[sdf["Area"].str.contains(query, case=False, na=False)] if query else sdf
+    rows_html = []
+    for rank, (_, r) in enumerate(shown.iterrows(), 1):
+        _, cat, cat_colour, _ = advice_for(r["PM2.5"], False)
+        rows_html.append(
+            f"<tr><td>{rank}</td><td><b>{escape(str(r['Area']))}</b></td>"
+            f"<td><span class='pill' style='background:{cat_colour}'>"
+            f"{r['AQI']:.0f}</span></td><td>{escape(cat)}</td>"
+            f"<td>{r['PM2.5']:.0f} µg/m³</td></tr>")
+    st.markdown(
+        "<div class='tblwrap'><table class='areas'><tr><th>#</th><th>Area</th>"
+        "<th>AQI</th><th>Level</th><th>PM2.5</th></tr>"
+        + "".join(rows_html) + "</table></div>", unsafe_allow_html=True)
+    mdf = sdf.dropna(subset=["lat", "lon"])
+    if len(mdf) >= 5:
+        fig = px.scatter_mapbox(
+            mdf, lat="lat", lon="lon", color="AQI", size="PM2.5",
+            hover_name="Area",
+            hover_data={"AQI": ":.0f", "PM2.5": ":.0f",
+                        "lat": False, "lon": False},
+            color_continuous_scale=[(0, "#00e400"), (0.2, "#ffff00"),
+                                    (0.3, "#ff7e00"), (0.4, "#ff0000"),
+                                    (0.6, "#8f3f97"), (1, "#7e0023")],
+            range_color=[0, 500], size_max=22, zoom=10.1,
+            center=dict(lat=31.52, lon=74.35),
+            title=f"Lahore station map ({len(mdf)} located areas)")
+        fig.update_layout(mapbox_style="open-street-map",
+                          paper_bgcolor="rgba(0,0,0,0)",
+                          font=dict(family="Inter", color="#c6cde0"),
+                          title_font=dict(family="Space Grotesk", size=18,
+                                          color="#ffffff"),
+                          margin=dict(l=0, r=0, t=50, b=0), height=480,
+                          coloraxis_colorbar=dict(title="AQI"))
+        st.plotly_chart(fig, width="stretch")
+
 # --- Forecast cards + chart --------------------------------------------------
 section("3-day forecast",
         "Ground-station daily-mean PM2.5, converted to US EPA AQI category. "
-        "Each horizon is its own direct model — no future weather is used.")
+        "Each horizon is its own direct model — no future weather is used.",
+        anchor="forecast")
 last = recent.index[-1]
 if is_live and last < today - pd.Timedelta(days=1):
     st.info(f"Latest complete day in the live feed is {last:%d %b %Y}; "
@@ -501,11 +653,93 @@ if outlook:
             "Forecast AQI uses US EPA 2024 breakpoints; general guidance, "
             "not medical advice.")
 
+
+# --- Next 24 hours + pollutants ---------------------------------------------
+odf = extra.get("hourly_outlook")
+pol = extra.get("pollutants")
+if odf is not None and len(odf):
+    section("Next 24 hours",
+            "Hourly CAMS modelled outlook for central Lahore (the 3-day "
+            "cards above are our ground-station model).", anchor="hourly")
+    upcoming = odf[odf["time"] >= pd.Timestamp.now(tz=TZ).tz_localize(None)
+                   .floor("h")].head(24)
+    for start in (0, 4):
+        cols = st.columns(4)
+        for col, (_, r) in zip(cols, upcoming.iloc[start:start + 4].iterrows()):
+            _, _, hcolour, _ = advice_for(r["pm2_5"], False)
+            temp = (f"{r['temperature_2m']:.0f}°C · "
+                    f"{r['wind_speed_10m']:.0f} km/h wind"
+                    if pd.notna(r.get("temperature_2m")) else "modelled")
+            col.markdown(
+                f"<div class='hourcard' style='--c:{hcolour}'>"
+                f"<div class='h'>{r['time']:%a %I %p}</div>"
+                f"<div class='a'>{r['us_aqi']:.0f}</div>"
+                f"<div class='t'>AQI · PM2.5 {r['pm2_5']:.0f} µg/m³<br>{temp}</div></div>",
+                unsafe_allow_html=True)
+    fig = go.Figure()
+    fig.add_scatter(x=upcoming["time"], y=upcoming["us_aqi"], name="Hourly AQI",
+                    mode="lines+markers",
+                    line=dict(color="#f0abfc", width=3.5, shape="spline"),
+                    marker=dict(size=7), fill="tozeroy",
+                    fillcolor="rgba(240,171,252,.15)",
+                    hovertemplate="%{x|%a %I %p}<br>AQI %{y:.0f}<extra></extra>")
+    for lvl_aqi, lvl_colour in [(100, "#ffff00"), (150, "#ff7e00"),
+                                (200, "#ff0000"), (300, "#8f3f97")]:
+        fig.add_hline(y=lvl_aqi, line_dash="dot", line_color=lvl_colour,
+                      opacity=0.55)
+    fig.update_layout(title="Hourly AQI outlook — next 24 hours (CAMS modelled)",
+                      yaxis_title="US AQI")
+    st.plotly_chart(style_fig(fig, 380), width="stretch")
+if pol:
+    section("All pollutants right now",
+            "CAMS modelled snapshot for central Lahore. Our headline AQI "
+            "above is the real ground-station average; these gases are "
+            "modelled comparison values.")
+    items = [("PM2.5", pol.get("pm2_5"), "µg/m³"), ("PM10", pol.get("pm10"), "µg/m³"),
+             ("CO", (pol.get("carbon_monoxide") or 0) / 1000, "mg/m³"),
+             ("NO₂", pol.get("nitrogen_dioxide"), "µg/m³"),
+             ("SO₂", pol.get("sulphur_dioxide"), "µg/m³"),
+             ("O₃", pol.get("ozone"), "µg/m³")]
+    for col, (label, value, unit) in zip(st.columns(6), items):
+        shown_v = f"{value:.1f}" if value is not None and value < 10 else (
+            f"{value:.0f}" if value is not None else "—")
+        col.markdown(f"<div class='mini'><div class='v'>{shown_v}</div>"
+                     f"<div class='l'>{label}<br>{unit}</div></div>",
+                     unsafe_allow_html=True)
+
+# --- 7-day hourly trend heatmap ----------------------------------------------
+hdf = extra.get("hourly_ground")
+if hdf is not None and len(hdf) > 24:
+    peak = hdf.loc[hdf["aqi_mean"].idxmax()]
+    low = hdf.loc[hdf["aqi_mean"].idxmin()]
+    section("Last 7 days, hour by hour",
+            f"Ground-station mean AQI. Peak {peak['aqi_mean']:.0f} at "
+            f"{peak['time']:%d %b %I %p} · Lowest {low['aqi_mean']:.0f} at "
+            f"{low['time']:%d %b %I %p} · {len(hdf)} reporting hours. "
+            "Lahore typically peaks overnight and dips mid-afternoon.",
+            anchor="trends")
+    hdf = hdf.assign(day=hdf["time"].dt.strftime("%a %d %b"),
+                     hour=hdf["time"].dt.hour)
+    pivot = hdf.pivot_table(index="day", columns="hour", values="aqi_mean",
+                            aggfunc="mean")
+    order = list(dict.fromkeys(hdf["day"]))
+    pivot = pivot.reindex(order)
+    fig = px.imshow(pivot, aspect="auto",
+                    color_continuous_scale=[(0, "#00e400"), (0.2, "#ffff00"),
+                                            (0.3, "#ff7e00"), (0.4, "#ff0000"),
+                                            (0.6, "#8f3f97"), (1, "#7e0023")],
+                    range_color=[0, 500], text_auto=".0f",
+                    labels=dict(x="Hour of day", y="", color="AQI"),
+                    title="Hourly ground-station AQI — last 7 days")
+    fig.update_traces(textfont=dict(size=10))
+    fig.update_layout(**{**PLOT_LAYOUT, "hovermode": "closest"}, height=420)
+    st.plotly_chart(fig, width="stretch")
+
 # --- Accuracy ----------------------------------------------------------------
 scores, test_year = backtest()
 section("How accurate is it?",
         f"Measured on the held-out {test_year} test year against real "
-        "ground-station values — never trained on.")
+        "ground-station values — never trained on.", anchor="accuracy")
 cols = st.columns(3)
 for i, row in scores.iterrows():
     cols[i].markdown(
@@ -609,6 +843,47 @@ fig.update_layout(title="Monthly average PM2.5 since 2023 (µg/m³)",
                   xaxis=dict(rangeslider=dict(visible=True, thickness=0.06),
                              gridcolor="rgba(255,255,255,.07)"))
 st.plotly_chart(style_fig(fig, 440), width="stretch")
+
+
+# --- Health advisory scale + FAQ ----------------------------------------------
+section("What does Lahore's AQI mean?",
+        "US EPA 2024 bands used by SmogSense. Punjab EPA publishes a "
+        "slightly shifted scale (Satisfactory 51–100, Moderate 101–150, "
+        "Unhealthy 201–300), so category names can differ at the edges.",
+        anchor="health")
+ranges = ["0–50", "51–100", "101–150", "151–200", "201–300", "301–500"]
+for (pm_hi, aqi_hi, cat, cat_colour, cat_advice), rng in zip(LEVELS, ranges):
+    here = " ← Lahore is here now" if cat == name else ""
+    with st.expander(f"{cat} · AQI {rng}{here}"):
+        st.markdown(
+            f"<div class='advice' style='--c:{cat_colour}'>{escape(cat_advice)}"
+            f"{escape(SENSITIVE_EXTRA) if aqi_hi > 50 else ''}</div>",
+            unsafe_allow_html=True)
+section("Common questions", anchor="faq")
+faq_worst = (f"{escape(str(sdf.iloc[0]['Area']))} at AQI "
+             f"{sdf.iloc[0]['AQI']:.0f} in our station network."
+             if sdf is not None and len(sdf) else "See the area table above.")
+for question, answer in [
+    ("What is Lahore's AQI right now?",
+     f"AQI {aqi_now} ({name}), PM2.5 {now['pm2_5']:.0f} µg/m³ — "
+     f"{escape(now['label'])}."),
+    ("Which area of Lahore has the worst air right now?", faq_worst),
+    ("Why does SmogSense differ from Punjab EPA's number?",
+     "Different networks and scales: Punjab EPA averages its 10 "
+     "government stations on its own bands; SmogSense averages the wider "
+     "PAQI/Hawanama ground network on US EPA bands. Both agree Lahore is "
+     "unhealthy in smog season — compare the category, not just the digit."),
+    ("How often does this update?",
+     "Ground-station values update hourly; the 3-day forecast refreshes "
+     "when a new complete day is available."),
+    ("Is the forecast a guarantee?",
+     "No. It is a machine-learning estimate scored honestly on held-out "
+     "2026 data above. Abrupt rain or clearing can change conditions "
+     "faster than a daily model can follow — read the current gauge "
+     "alongside the forecast cards."),
+]:
+    with st.expander(question):
+        st.write(answer)
 
 st.markdown(
     "<div class='footer'><b>Team</b> — Mira Waheed (2025(S)CS-19) &middot; "
