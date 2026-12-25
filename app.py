@@ -18,6 +18,8 @@ Run locally:  pip install -r requirements.txt  &&  streamlit run app.py
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
+from html import escape
 import requests
 import streamlit as st
 from sklearn.linear_model import LinearRegression
@@ -236,14 +238,97 @@ def offline():
     return current, recent, {}, []
 
 
-def card(column, title, aqi, name, colour, note):
-    text = "#000" if colour in ("#00e400", "#ffff00", "#ff7e00") else "#fff"
-    column.markdown(
-        f"<div style='background:{colour};color:{text};padding:14px;border-radius:8px;"
-        f"min-height:190px'>{title}"
-        f"<div style='font-size:44px;font-weight:700;line-height:1.1'>{aqi}</div>"
-        f"<b>{name}</b><br>{note}</div>",
-        unsafe_allow_html=True)
+
+# --- Presentation layer -----------------------------------------------------
+# Premium dark dashboard: animated hero, AQI gauge, glass cards, styled
+# Plotly charts. All data/model logic above is unchanged.
+
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap');
+html, body, [class*="css"] { font-family:'Inter',sans-serif; }
+.stApp { background:
+  radial-gradient(1100px 520px at 85% -10%, rgba(143,63,151,.38), transparent 60%),
+  radial-gradient(900px 500px at -10% 20%, rgba(255,126,0,.20), transparent 55%),
+  radial-gradient(800px 600px at 50% 115%, rgba(0,180,216,.18), transparent 60%),
+  linear-gradient(160deg,#070b18 0%,#0b1120 45%,#0d0a1a 100%);
+  color:#e8ecf6; }
+.block-container { max-width:1180px; padding-top:2.2rem; padding-bottom:3rem; }
+@keyframes fadeUp { from{opacity:0; transform:translateY(22px)} to{opacity:1; transform:none} }
+@keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(74,222,128,.55)} 70%{box-shadow:0 0 0 10px rgba(74,222,128,0)} 100%{box-shadow:0 0 0 0 rgba(74,222,128,0)} }
+@keyframes drift { 0%{transform:translate(0,0) scale(1)} 50%{transform:translate(-46px,26px) scale(1.12)} 100%{transform:translate(0,0) scale(1)} }
+@keyframes shimmer { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+.hero { position:relative; overflow:hidden; border-radius:26px; padding:38px 40px 32px;
+  background:linear-gradient(120deg,rgba(255,126,0,.16),rgba(143,63,151,.20) 45%,rgba(0,180,216,.16));
+  border:1px solid rgba(255,255,255,.14); backdrop-filter:blur(14px);
+  box-shadow:0 24px 60px rgba(0,0,0,.45); animation:fadeUp .8s ease both; }
+.hero::before,.hero::after{content:""; position:absolute; border-radius:50%; filter:blur(46px); opacity:.55; animation:drift 11s ease-in-out infinite;}
+.hero::before{width:340px;height:340px;right:-70px;top:-130px;background:#8f3f97;}
+.hero::after{width:280px;height:280px;left:-60px;bottom:-150px;background:#ff7e00;animation-delay:-5s;}
+.hero h1{position:relative;z-index:1;font-family:'Space Grotesk',sans-serif;font-size:clamp(2.3rem,5.4vw,4rem);
+  line-height:1.02;margin:10px 0 12px;font-weight:700;letter-spacing:-.02em;
+  background:linear-gradient(90deg,#fff,#ffd9a0,#f0abfc,#7dd3fc,#fff);background-size:220% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 7s linear infinite;}
+.hero p{position:relative;z-index:1;color:#c6cde0;font-size:1.04rem;max-width:760px;margin:0;line-height:1.65;}
+.eyebrow{position:relative;z-index:1;display:inline-flex;gap:9px;align-items:center;font-size:.78rem;font-weight:700;
+  letter-spacing:.16em;text-transform:uppercase;color:#dbe7ff;background:rgba(255,255,255,.09);
+  border:1px solid rgba(255,255,255,.18);padding:7px 13px;border-radius:999px;}
+.live-dot{width:9px;height:9px;border-radius:50%;background:#4ade80;animation:pulse 1.8s infinite;}
+.chips{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;}
+.chip{background:rgba(7,11,24,.45);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 15px;font-size:.86rem;color:#c6cde0;}
+.chip b{color:#fff;font-size:1rem;}
+.section{margin:38px 0 6px;animation:fadeUp .8s ease both;}
+.section h2{font-family:'Space Grotesk',sans-serif;font-size:1.75rem;margin:0;color:#fff;letter-spacing:-.01em;}
+.section p{color:#9aa6bf;margin:5px 0 0;font-size:.95rem;}
+.glass{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:22px;
+  padding:24px 26px;backdrop-filter:blur(12px);box-shadow:0 18px 44px rgba(0,0,0,.35);animation:fadeUp .8s ease both;}
+.fcard{position:relative;overflow:hidden;height:100%;border-radius:22px;padding:24px 24px 20px;color:#fff;
+  background:linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.035));
+  border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 44px rgba(0,0,0,.38);
+  transition:transform .35s ease,box-shadow .35s ease;animation:fadeUp .85s ease both;}
+.fcard:hover{transform:translateY(-7px);box-shadow:0 28px 58px rgba(0,0,0,.5);}
+.fcard::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:var(--c);}
+.fcard::after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-80px;top:-80px;
+  background:var(--c);opacity:.28;filter:blur(38px);}
+.fday{font-size:.82rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#aeb9d4;}
+.faqi{font-family:'Space Grotesk',sans-serif;font-size:4.3rem;font-weight:700;line-height:1.02;margin:8px 0 2px;}
+.fcat{display:inline-block;background:var(--c);color:#10131f;font-weight:800;font-size:.82rem;
+  padding:5px 12px;border-radius:999px;margin:6px 0 12px;}
+.fpm{font-size:1.06rem;color:#e8ecf6}.fpm b{font-size:1.25rem}
+.fnote{color:#aeb9d4;font-size:.9rem;line-height:1.55;margin-top:10px;position:relative;z-index:1;}
+.scale{height:14px;border-radius:999px;margin:16px 0 7px;position:relative;
+  background:linear-gradient(90deg,#00e400 0 10%,#ffff00 10% 20%,#ff7e00 20% 30%,#ff0000 30% 40%,#8f3f97 40% 60%,#7e0023 60% 100%);}
+.marker{position:absolute;top:-6px;width:5px;height:26px;border-radius:3px;background:#fff;
+  box-shadow:0 0 0 2px rgba(0,0,0,.45),0 4px 14px rgba(0,0,0,.5);transform:translateX(-50%);}
+.scale-labels{display:flex;justify-content:space-between;color:#8b96b2;font-size:.72rem;font-weight:600;}
+.kpi{font-family:'Space Grotesk',sans-serif;font-size:2.5rem;font-weight:700;color:#fff;line-height:1.05;}
+.kpilabel{color:#9aa6bf;font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;}
+.advice{border-left:5px solid var(--c);background:rgba(255,255,255,.05);border-radius:0 16px 16px 0;
+  padding:16px 20px;color:#dbe2f2;line-height:1.65;animation:fadeUp .8s ease both;}
+.footer{margin-top:44px;padding:26px 28px;border-radius:20px;background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.10);color:#8b96b2;font-size:.86rem;line-height:1.7;}
+.footer b{color:#dbe2f2}
+div[data-testid="stExpander"]{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.12);border-radius:16px;}
+div[data-testid="stCheckbox"] label{color:#dbe2f2;font-weight:600;}
+@media(max-width:700px){.hero{padding:28px 22px}.faqi{font-size:3.4rem}}
+</style>
+"""
+
+PLOT_LAYOUT = dict(
+    template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter", color="#c6cde0"),
+    margin=dict(l=45, r=25, t=55, b=45),
+    title_font=dict(family="Space Grotesk", size=18, color="#ffffff"),
+    legend=dict(orientation="h", y=1.12, x=0),
+    xaxis=dict(gridcolor="rgba(255,255,255,.07)", zeroline=False),
+    yaxis=dict(gridcolor="rgba(255,255,255,.07)", zeroline=False),
+    hovermode="x unified",
+)
+
+
+def style_fig(fig, height=380):
+    fig.update_layout(**PLOT_LAYOUT, height=height)
+    return fig
 
 
 def advice_for(pm, sensitive):
@@ -253,15 +338,29 @@ def advice_for(pm, sensitive):
     return aqi, name, colour, advice
 
 
-st.set_page_config(page_title="SmogSense AI", layout="wide")
-st.title("SmogSense AI: Lahore air quality")
-st.caption("Ground-station PM2.5 forecasting and health advisory for Lahore - "
-           "UET Lahore, Department of Computer Science. Current values are "
-           "real Lahore station averages (PAQI/Hawanama); CAMS modelled values "
-           "are shown only for comparison.")
+def section(title, subtitle=""):
+    st.markdown(f"<div class='section'><h2>{title}</h2>"
+                + (f"<p>{subtitle}</p>" if subtitle else "") + "</div>",
+                unsafe_allow_html=True)
 
-sensitive = st.checkbox(
-    "Sensitive group (child, older adult, asthma or heart disease)")
+
+def forecast_card(column, label, day, pm, sensitive, delay):
+    aqi, name, colour, advice = advice_for(pm, sensitive)
+    column.markdown(
+        f"<div class='fcard' style='--c:{colour};animation-delay:{delay}s'>"
+        f"<div class='fday'>{label} &middot; {day:%d %B %Y}</div>"
+        f"<div class='faqii faqi'>{aqi}</div>"
+        f"<div style='color:#9aa6bf;font-size:.8rem;font-weight:700;letter-spacing:.14em'>US AQI</div>"
+        f"<span class='fcat'>{escape(name)}</span>"
+        f"<div class='fpm'>PM2.5 daily mean <b>{pm:.0f} &micro;g/m&sup3;</b></div>"
+        f"<div class='fnote'>{escape(advice)}</div></div>",
+        unsafe_allow_html=True)
+    return aqi
+
+
+st.set_page_config(page_title="SmogSense AI — Lahore Air Quality",
+                   page_icon="🌫️", layout="wide")
+st.markdown(CSS, unsafe_allow_html=True)
 
 try:
     now, recent, outlook, live_warnings = live()
@@ -269,75 +368,170 @@ try:
 except Exception as exc:  # keep the demo working without internet
     now, recent, outlook, live_warnings = offline()
     is_live = False
-    st.warning(f"Live data could not be reached ({exc}). Showing OFFLINE demo "
-               f"mode from the historical dataset instead - this is not live.")
 
-for warning in live_warnings:
-    st.warning(warning)
 past, models = history(), train()
 today = pd.Timestamp.now(tz=TZ).tz_localize(None).normalize()
-
-# --- Right now -------------------------------------------------------------
-# Ground-station average AQI. The CAMS NowCast figure in the label is a
-# modelled comparison only; CAMS under-reads Lahore stations substantially.
 aqi_now = round(now["us_aqi"])
 _, name, colour, advice = next(
     (None, lvl[2], lvl[3], lvl[4]) for lvl in LEVELS if aqi_now <= lvl[1] or lvl[1] == 500)
+
+# --- Hero -------------------------------------------------------------------
+status = "Live ground-station data" if is_live else "Offline demo mode"
+st.markdown(
+    "<div class='hero'>"
+    f"<span class='eyebrow'><span class='live-dot'></span>{status} &middot; Lahore, Pakistan</span>"
+    "<h1>SmogSense AI</h1>"
+    "<p>Intelligent air-pollution forecasting and health advisory for Lahore. "
+    "Real ground-station PM2.5 from the PAQI / Hawanama network, fused with "
+    "CAMS modelled air and weather, forecast 1–3 days ahead by machine learning.</p>"
+    "<div class='chips'>"
+    f"<span class='chip'>Current AQI <b>{aqi_now}</b> &middot; {escape(name)}</span>"
+    f"<span class='chip'>PM2.5 <b>{now['pm2_5']:.0f} &micro;g/m&sup3;</b></span>"
+    "<span class='chip'>Model <b>Linear Regression fusion</b></span>"
+    "<span class='chip'>2026 test R&sup2; <b>0.840</b></span>"
+    "</div></div>", unsafe_allow_html=True)
+
+sensitive = st.checkbox(
+    "Sensitive group (child, older adult, asthma or heart disease)")
 if sensitive and aqi_now > 50:
     advice += SENSITIVE_EXTRA
-st.subheader("Right now" if is_live else "Last day in the historical dataset (offline)")
-card(st.container(), now["label"], aqi_now, name, colour, advice)
+if not is_live:
+    st.warning("Live data could not be reached. Showing OFFLINE demo mode "
+               "from the historical dataset instead — this is not live.")
+for warning in live_warnings:
+    st.warning(warning)
 
-# --- Forecast --------------------------------------------------------------
-st.subheader("Forecast (ground-station daily-mean PM2.5)")
+# --- Right now: gauge + scale + advice --------------------------------------
+section("Right now in Lahore" if is_live else "Last day in the dataset (offline)",
+        escape(now["label"]))
+left, right = st.columns([1.15, 1])
+gauge = go.Figure(go.Indicator(
+    mode="gauge+number", value=aqi_now,
+    number=dict(font=dict(size=64, family="Space Grotesk", color="#ffffff")),
+    title=dict(text=f"US AQI — {name}", font=dict(size=19, color="#ffffff")),
+    gauge=dict(
+        axis=dict(range=[0, 500], tickvals=[0, 50, 100, 150, 200, 300, 400, 500],
+                  tickfont=dict(color="#9aa6bf", size=11)),
+        bar=dict(color=colour, thickness=0.32),
+        bgcolor="rgba(255,255,255,.06)", borderwidth=0,
+        steps=[dict(range=[0, 50], color="rgba(0,228,0,.55)"),
+               dict(range=[50, 100], color="rgba(255,255,0,.55)"),
+               dict(range=[100, 150], color="rgba(255,126,0,.6)"),
+               dict(range=[150, 200], color="rgba(255,0,0,.6)"),
+               dict(range=[200, 300], color="rgba(143,63,151,.75)"),
+               dict(range=[300, 500], color="rgba(126,0,35,.85)")],
+        threshold=dict(line=dict(color="#ffffff", width=4), thickness=0.85,
+                       value=aqi_now))))
+gauge.update_layout(paper_bgcolor="rgba(0,0,0,0)", height=340,
+                    margin=dict(l=35, r=35, t=70, b=10),
+                    font=dict(family="Inter", color="#c6cde0"))
+left.plotly_chart(gauge, width="stretch")
+
+who = now["pm2_5"] / 15.0
+marker_pct = min(aqi_now, 500) / 5.0
+right.markdown(
+    "<div class='glass'>"
+    "<div class='kpilabel'>Ground-station PM2.5</div>"
+    f"<div class='kpi'>{now['pm2_5']:.0f} &micro;g/m&sup3;</div>"
+    f"<p style='color:#c6cde0;line-height:1.65;margin:12px 0 4px'>That is about "
+    f"<b style='color:#fff'>{who:.0f}&times;</b> the WHO 24-hour guideline of "
+    "15 &micro;g/m&sup3;. The marker shows where Lahore sits on the US AQI scale:</p>"
+    f"<div class='scale'><div class='marker' style='left:{marker_pct:.1f}%'></div></div>"
+    "<div class='scale-labels'><span>0 Good</span><span>100</span><span>200</span>"
+    "<span>300</span><span>500 Hazardous</span></div></div>",
+    unsafe_allow_html=True)
+st.markdown(f"<div class='advice' style='--c:{colour}'><b>Health advice:</b> "
+            f"{escape(advice)}</div>", unsafe_allow_html=True)
+
+# --- Forecast cards + chart --------------------------------------------------
+section("3-day forecast",
+        "Ground-station daily-mean PM2.5, converted to US EPA AQI category. "
+        "Each horizon is its own direct model — no future weather is used.")
 last = recent.index[-1]
 if is_live and last < today - pd.Timedelta(days=1):
     st.info(f"Latest complete day in the live feed is {last:%d %b %Y}; "
             "forecast dates below follow from that day.")
-forecast = {}
+forecast, rows = {}, []
 labels = {0: "Today", 1: "Tomorrow", 2: "Day after"}
-for column, ahead in zip(st.columns(3), (1, 2, 3)):
+for i, (column, ahead) in enumerate(zip(st.columns(3), (1, 2, 3))):
     pm = float(models[ahead].predict(features(recent, ahead).iloc[[-1]])[0])
     pm = min(max(pm, 0.0), 500.0)
     day = last + pd.Timedelta(days=ahead)
     forecast[day] = pm
-    aqi, name, colour, advice = advice_for(pm, sensitive)
     label = labels.get((day - today).days, day.strftime("%A"))
-    card(column, f"{label}, {day:%d %b %Y}", aqi, name, colour,
-         f"Forecast station-mean daily PM2.5: {pm:.0f} ug/m3. {advice}")
+    aqi = forecast_card(column, label, day, pm, sensitive, 0.12 * i)
+    _, _, fcolour, _ = advice_for(pm, sensitive)
+    rows.append({"Day": f"{label}<br>{day:%d %b}", "PM2.5": pm,
+                 "AQI": aqi, "colour": fcolour})
+
+fdf = pd.DataFrame(rows)
+fig = go.Figure()
+fig.add_bar(x=fdf.Day, y=fdf["PM2.5"], marker=dict(
+    color=fdf.colour, line=dict(color="rgba(255,255,255,.35)", width=1.5)), text=[f"{v:.0f} µg/m³" for v in fdf["PM2.5"]],
+    textposition="outside", textfont=dict(size=15, color="#ffffff"),
+    name="Forecast PM2.5",
+    hovertemplate="%{x}<br>PM2.5 %{y:.0f} µg/m³<extra></extra>")
+fig.add_scatter(x=fdf.Day, y=fdf.AQI, mode="lines+markers+text", name="AQI",
+                line=dict(color="#7dd3fc", width=3, shape="spline"),
+                marker=dict(size=11, color="#0b1120",
+                            line=dict(color="#7dd3fc", width=3)),
+                text=[f"AQI {v}" for v in fdf.AQI], textposition="top center",
+                textfont=dict(size=13, color="#7dd3fc"),
+                hovertemplate="%{x}<br>AQI %{y}<extra></extra>")
+fig.add_hline(y=15, line_dash="dot", line_color="#4ade80",
+              annotation_text="WHO 24h guideline 15 µg/m³",
+              annotation_font_color="#4ade80")
+fig.update_layout(title="Forecast PM2.5 (bars) and AQI (line)",
+                  yaxis_title="µg/m³  ·  AQI", showlegend=True)
+st.plotly_chart(style_fig(fig, 400), width="stretch")
 
 if outlook:
-    shown = ", ".join(f"{day:%d %b} {value:.0f} ug/m3"
+    shown = ", ".join(f"{day:%d %b} {value:.0f} µg/m³"
                       for day, value in sorted(outlook.items())[:3])
-    st.caption(
-        f"Model inputs end on {last:%d %b %Y} (last complete day). For "
-        f"comparison only, the CAMS modelled hourly outlook gives daily "
-        f"means of {shown} - CAMS under-reads ground stations, so expect "
-        f"station values to run higher. Our models do not use those future "
-        f"hourly values, "
-        "so the two can differ sharply when pollution clears or rises "
-        "abruptly after the last complete day - that gap is itself useful "
-        "information, and it is why the current-conditions card above should "
-        "be read alongside the forecast cards.")
-st.caption("Forecast AQI is derived from the forecast daily-mean PM2.5 using "
-           "US EPA 2024 breakpoints. Forecasts further ahead are less certain; "
-           "see measured accuracy below. General guidance, not medical advice.")
+    with st.expander("Why the CAMS outlook looks lower"):
+        st.write(
+            f"Model inputs end on {last:%d %b %Y} (last complete day). For "
+            f"comparison only, the CAMS modelled hourly outlook gives daily "
+            f"means of {shown}. CAMS under-reads Lahore ground stations by "
+            "about 42% on average, so station values run higher. Our models "
+            "do not use those future hourly values, so the two can differ "
+            "sharply when pollution clears or rises abruptly — that gap is "
+            "itself useful information, and it is why the current-conditions "
+            "gauge above should be read alongside the forecast cards. "
+            "Forecast AQI uses US EPA 2024 breakpoints; general guidance, "
+            "not medical advice.")
 
-# --- Accuracy --------------------------------------------------------------
+# --- Accuracy ----------------------------------------------------------------
 scores, test_year = backtest()
-with st.expander(f"Measured forecast accuracy ({test_year} held-out test year)"):
+section("How accurate is it?",
+        f"Measured on the held-out {test_year} test year against real "
+        "ground-station values — never trained on.")
+cols = st.columns(3)
+for i, row in scores.iterrows():
+    cols[i].markdown(
+        f"<div class='glass' style='animation-delay:{0.12*i}s;text-align:center'>"
+        f"<div class='kpilabel'>{row['Horizon']} ahead</div>"
+        f"<div class='kpi'>{row['RMSE (ug/m3)']:.1f}</div>"
+        "<div style='color:#9aa6bf;font-size:.85rem'>RMSE µg/m³</div>"
+        f"<p style='color:#c6cde0;margin:12px 0 0;line-height:1.6'>"
+        f"MAE {row['MAE (ug/m3)']:.1f} &middot; AQI category exact "
+        f"{row['AQI category exact %']:.0f}%<br>Persistence RMSE "
+        f"{row['Persistence RMSE']:.1f} &middot; {int(row['Test days'])} test days</p></div>",
+        unsafe_allow_html=True)
+with st.expander("Full accuracy table and method"):
     st.dataframe(scores, hide_index=True, width="stretch")
     st.write(
         "Each horizon is a separate direct Linear Regression model predicting "
         "ground-station daily-mean PM2.5 from ground lags (1, 2, 3, 7 days), "
         "a 7-day rolling mean, CAMS PM2.5/PM10, weather and seasonal terms "
-        "known on the input day. No future weather is used. The previous "
-        "CAMS-only model scored MAE 31.3 / RMSE 43.6 against ground values "
-        "in 2026; this corrected fusion model is measured in the table above.")
+        "known on the input day. The previous CAMS-only model scored MAE 31.3 "
+        "/ RMSE 43.6 against ground values in 2026; this corrected fusion "
+        "model roughly halves that error.")
 
-# --- Comparison with past years --------------------------------------------
-st.subheader("Compared with past years")
-day = st.selectbox("Date", list(forecast), index=1,
+# --- Past years ---------------------------------------------------------------
+section("Compared with past years",
+        "Same week in previous years, ground-station daily means.")
+day = st.selectbox("Forecast date", list(forecast), index=1,
                    format_func=lambda d: f"{d:%d %B %Y}")
 ground_past = ground_history()
 near = []
@@ -350,32 +544,80 @@ for year in range(ground_past.index.year.min(), day.year):
 if near:
     usual = float(np.mean([r["PM2.5"] for r in near]))
     change = 100 * (forecast[day] - usual) / usual
-    st.metric(f"Forecast compared with the {len(near)}-year average for this week",
-              f"{forecast[day]:.0f} ug/m3",
-              f"{change:+.0f}% vs {usual:.0f} ug/m3", delta_color="inverse")
     near.append({"Year": f"{day.year} forecast", "PM2.5": forecast[day]})
-    st.plotly_chart(px.bar(pd.DataFrame(near), x="Year", y="PM2.5",
-                           title="Same week in past years (3 days either side, ug/m3)"),
-                    width="stretch")
+    ndf = pd.DataFrame(near)
+    colours = ["#7dd3fc"] * (len(ndf) - 1) + ["#f0abfc"]
+    fig = go.Figure(go.Bar(
+        x=ndf.Year, y=ndf["PM2.5"],
+        marker=dict(color=colours,
+                    line=dict(color="rgba(255,255,255,.3)", width=1.2)),
+        text=[f"{v:.0f}" for v in ndf["PM2.5"]], textposition="outside",
+        textfont=dict(size=14, color="#ffffff"),
+        hovertemplate="%{x}<br>%{y:.0f} µg/m³<extra></extra>"))
+    fig.add_hline(y=usual, line_dash="dash", line_color="#ffd9a0",
+                  annotation_text=f"{len(near)-1}-year average {usual:.0f} µg/m³ "
+                                  f"({change:+.0f}% forecast)",
+                  annotation_font_color="#ffd9a0")
+    fig.update_layout(title="Same week in past years (±3 days, µg/m³)",
+                      yaxis_title="PM2.5 µg/m³", showlegend=False)
+    st.plotly_chart(style_fig(fig, 400), width="stretch")
 
+# --- Ground vs CAMS charts -----------------------------------------------------
+section("Ground stations vs the model",
+        "Why we corrected the target: CAMS modelled PM2.5 under-reads real "
+        "Lahore stations by about 42% on average — more than double in November.")
 recent_plot = recent[["ground_pm25", "pm2_5"]].rename(
     columns={"ground_pm25": "Ground stations", "pm2_5": "CAMS modelled"})
-st.plotly_chart(px.line(recent_plot.reset_index(), x="date",
-                        y=["Ground stations", "CAMS modelled"],
-                        title="Recent complete days: ground vs CAMS PM2.5 (ug/m3)"),
-                width="stretch")
+# Live join loses the index name (ground "date" vs CAMS "time"); restore it
+# explicitly so reset_index() always yields a "date" column for Plotly.
+rdf = recent_plot.rename_axis("date").reset_index()
+fig = go.Figure()
+fig.add_scatter(x=rdf.date, y=rdf["Ground stations"], name="Ground stations",
+                mode="lines+markers", line=dict(color="#f0abfc", width=3.5, shape="spline"),
+                marker=dict(size=8), fill="tozeroy",
+                fillcolor="rgba(240,171,252,.14)",
+                hovertemplate="%{x|%d %b}<br>Ground %{y:.0f} µg/m³<extra></extra>")
+fig.add_scatter(x=rdf.date, y=rdf["CAMS modelled"], name="CAMS modelled",
+                mode="lines+markers", line=dict(color="#7dd3fc", width=3, dash="dot", shape="spline"),
+                marker=dict(size=7), fill="tozeroy",
+                fillcolor="rgba(125,211,252,.10)",
+                hovertemplate="%{x|%d %b}<br>CAMS %{y:.0f} µg/m³<extra></extra>")
+fig.update_layout(title="Recent complete days: ground vs CAMS PM2.5 (µg/m³)",
+                  yaxis_title="PM2.5 µg/m³")
+st.plotly_chart(style_fig(fig, 400), width="stretch")
+
 monthly = pd.DataFrame({
     "Ground stations": ground_past.ground_pm25.resample("MS").mean(),
     "CAMS modelled": past.pm2_5.resample("MS").mean(),
-}).reset_index()
-st.plotly_chart(px.line(monthly, x="date", y=["Ground stations", "CAMS modelled"],
-                        title="Monthly average PM2.5: ground stations vs CAMS (ug/m3)"),
-                width="stretch")
+}).rename_axis("date").reset_index()
+fig = go.Figure()
+fig.add_scatter(x=monthly.date, y=monthly["Ground stations"], name="Ground stations",
+                mode="lines", line=dict(color="#f0abfc", width=3.5, shape="spline"),
+                fill="tozeroy", fillcolor="rgba(240,171,252,.15)",
+                hovertemplate="%{x|%b %Y}<br>Ground %{y:.0f} µg/m³<extra></extra>")
+fig.add_scatter(x=monthly.date, y=monthly["CAMS modelled"], name="CAMS modelled",
+                mode="lines", line=dict(color="#7dd3fc", width=3, dash="dot", shape="spline"),
+                fill="tozeroy", fillcolor="rgba(125,211,252,.10)",
+                hovertemplate="%{x|%b %Y}<br>CAMS %{y:.0f} µg/m³<extra></extra>")
+for yr in range(2023, 2027):
+    fig.add_vrect(x0=f"{yr}-10-01", x1=f"{yr+1}-01-31",
+                  fillcolor="rgba(255,126,0,.07)", line_width=0,
+                  annotation_text="smog season" if yr == 2025 else "",
+                  annotation_font_color="#ffb27a", annotation_position="top left")
+fig.update_layout(title="Monthly average PM2.5 since 2023 (µg/m³)",
+                  yaxis_title="PM2.5 µg/m³",
+                  xaxis=dict(rangeslider=dict(visible=True, thickness=0.06),
+                             gridcolor="rgba(255,255,255,.07)"))
+st.plotly_chart(style_fig(fig, 440), width="stretch")
 
-st.caption("Team: Mira Waheed (2025(S)CS-19), Iqra Abdul Malik (2025(S)CS-46), "
-           "Muhammad Junaid Aslam (2025(S)CS-35). Supervised by Ms. Nimra Akram. "
-           "Sources: Pakistan Air Quality Initiative / Hawanama ground-station "
-           "network (CC BY 4.0, low-cost sensors plus reference monitors where "
-           "available, readings unvalidated), Open-Meteo CAMS/weather; US EPA "
-           "2024 PM2.5 AQI breakpoints. Station-mean values hide large "
-           "differences between individual Lahore neighbourhoods.")
+st.markdown(
+    "<div class='footer'><b>Team</b> — Mira Waheed (2025(S)CS-19) &middot; "
+    "Iqra Abdul Malik (2025(S)CS-46) &middot; Muhammad Junaid Aslam (2025(S)CS-35)<br>"
+    "<b>Supervised by</b> Ms. Nimra Akram, Department of Computer Science, "
+    "University of Engineering and Technology, Lahore.<br>"
+    "<b>Sources</b> — Pakistan Air Quality Initiative / Hawanama ground-station "
+    "network (CC BY 4.0; low-cost sensors plus reference monitors where "
+    "available, readings unvalidated), Open-Meteo CAMS/weather, US EPA 2024 "
+    "PM2.5 AQI breakpoints. Station-mean values hide large differences "
+    "between individual Lahore neighbourhoods. General guidance, not "
+    "medical advice.</div>", unsafe_allow_html=True)
